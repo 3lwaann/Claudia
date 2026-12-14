@@ -12,7 +12,7 @@ Most of it works offline and costs no tokens.
 | Clipboard: your last 30 copies, in memory only, off until you turn it on | Yes | No |
 | Code tools: format JSON, compare text, test a regex, Base64, SHA-256, snippets | Yes | No |
 | Chat with Claude Code, using your own Claude login | No | Uses your Claude plan limits |
-| Chat with Gemini using your Google login (Gemini CLI) | No | Uses your Google account limits |
+| Chat with Gemini using your Google login (Antigravity CLI) | No | Uses your Google account limits |
 | Chat with Gemini using an API key, only if you add one | No | Uses your Gemini key |
 | Phone: use Claudia from your phone on your home wifi | Yes | Chat uses your Claude plan |
 
@@ -38,16 +38,20 @@ This uses your Claude plan limits. It is "no API key", not "no limits".
 
 ## Gemini (optional)
 
-Two ways. You can use either one or both.
+Three ways. Use any of them.
 
-**With your Google login (no key):**
-1. Run: `npm install -g @google/gemini-cli`
-2. Run `gemini` in a terminal and choose **Login with Google**.
-3. Open Claudia. **Gemini (your Google login)** appears in the Chat list.
+**Antigravity, with your Google login (no key).** Google ended personal Google sign-in for the old Gemini CLI and points people to Antigravity.
+1. Install the Antigravity CLI from antigravity.google/docs/cli.
+2. Run `agy` in a terminal and sign in with your Google account.
+3. Open Claudia. **Antigravity (your Google login)** appears in the Chat list.
 
-Claudia runs the tool in read-only mode in an empty folder, so chat only answers. Google's own limits apply to your account.
+This part is built from how a similar app calls it and is tested with a stand-in tool. It has not been tried with a real Google sign-in.
 
-**With an API key:** paste it in **Settings** (or in Chat, under **Gemini API key**). It is stored in Windows Credential Manager. **Gemini (API key)** shows in the list only while a key is saved.
+**A Gemini API key.** Get one at aistudio.google.com/apikey and paste it in **Settings** (or in Chat, under **Gemini API key**). It is stored in Windows Credential Manager. **Gemini (API key)** shows in the list only while a key is saved.
+
+**Gemini CLI.** It works with a work or school Google account or an API key, not a personal Google account. Install: `npm install -g @google/gemini-cli`.
+
+Chat through Antigravity and Gemini CLI runs in read-only mode in an empty folder, so it only answers.
 
 ## Phone
 

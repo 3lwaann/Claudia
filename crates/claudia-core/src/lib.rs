@@ -5,3 +5,4 @@ pub mod gemini;
 pub mod clips;
 pub mod phone;
 pub mod gemini_cli;
+pub mod antigravity;

@@ -1,6 +1,6 @@
 import { register } from "../core/registry.ts";
 import { call, inTauri } from "../core/bridge.ts";
-import { claudeHelp, geminiCliHelp, type ClaudeStatus } from "../core/claude-status.ts";
+import { antigravityHelp, claudeHelp, geminiCliHelp, type ClaudeStatus } from "../core/claude-status.ts";
 import { geminiKeyBox } from "./gemini-key.ts";
 
 interface Turn {
@@ -29,6 +29,7 @@ register("chat", (root) => {
   const history: Turn[] = [];
   const claude: ClaudeStatus = { installed: true, problem: null };
   const geminiCli: ClaudeStatus = { installed: false, problem: null };
+  const agy: ClaudeStatus = { installed: false, problem: null };
 
   const provider = el("select");
   option(provider, "claude", "Claude Code (your login)");
@@ -70,7 +71,14 @@ register("chat", (root) => {
 
   function drawHelp(): void {
     help.replaceChildren();
-    const h = provider.value === "gemini-cli" ? geminiCliHelp(geminiCli) : provider.value === "claude" ? claudeHelp(claude) : null;
+    const h =
+      provider.value === "agy"
+        ? antigravityHelp(agy)
+        : provider.value === "gemini-cli"
+          ? geminiCliHelp(geminiCli)
+          : provider.value === "claude"
+            ? claudeHelp(claude)
+            : null;
     if (!h) return;
     const card = el("div", "card");
     card.append(el("b", "", h.title));
@@ -101,16 +109,19 @@ register("chat", (root) => {
           ? await call<string>("gemini_chat", { model: geminiModel.value, history, question: q })
           : provider.value === "gemini-cli"
             ? await call<string>("gemini_cli_chat", { model: "", history, question: q })
-            : await call<string>("claude_chat", { model: model.value, history, question: q });
+            : provider.value === "agy"
+              ? await call<string>("agy_chat", { history, question: q })
+              : await call<string>("claude_chat", { model: model.value, history, question: q });
       history.push({ role: "user", text: q }, { role: "assistant", text });
       add("assistant", text);
       claude.problem = null;
       geminiCli.problem = null;
+      agy.problem = null;
     } catch (e) {
       const f = e as Fail | string | Error;
       const message = typeof f === "string" ? f : f instanceof Error ? f.message : f.message;
       if (typeof f === "object" && "kind" in f && f.kind === "signin") {
-        (provider.value === "gemini-cli" ? geminiCli : claude).problem = "signin";
+        (provider.value === "agy" ? agy : provider.value === "gemini-cli" ? geminiCli : claude).problem = "signin";
       }
       add("assistant", message, true);
     } finally {
@@ -144,7 +155,8 @@ register("chat", (root) => {
   /** Gemini shows in the list when the CLI is found or a key is saved. */
   async function refreshProviders(): Promise<void> {
     const wanted: [string, string, boolean][] = [
-      ["gemini-cli", "Gemini (your Google login)", geminiCli.installed],
+      ["agy", "Antigravity (your Google login)", agy.installed],
+      ["gemini-cli", "Gemini CLI (work account or key)", geminiCli.installed],
       ["gemini", "Gemini (API key)", await call<boolean>("gemini_has_key")],
     ];
     for (const [value, label, on] of wanted) {
@@ -157,9 +169,10 @@ register("chat", (root) => {
   }
 
   if (inTauri()) {
-    void Promise.all([call<boolean>("claude_installed"), call<boolean>("gemini_cli_installed")]).then(async ([c, g]) => {
+    void Promise.all([call<boolean>("claude_installed"), call<boolean>("gemini_cli_installed"), call<boolean>("agy_installed")]).then(async ([c, g, a]) => {
       claude.installed = c;
       geminiCli.installed = g;
+      agy.installed = a;
       await refreshProviders();
       drawHelp();
     });

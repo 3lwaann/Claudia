@@ -1,6 +1,6 @@
 //! Chat commands: Claude Code through the user's own login, and optional Gemini.
 
-use claudia_core::{claude, gemini, gemini_cli};
+use claudia_core::{antigravity, claude, gemini, gemini_cli};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -40,6 +40,13 @@ fn find_cli(name: &str) -> Option<PathBuf> {
     if let Some(a) = std::env::var_os("APPDATA") {
         dirs.push(PathBuf::from(a).join("npm"));
     }
+    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(&l).join("Volta").join("bin"));
+        dirs.push(PathBuf::from(l).join("pnpm"));
+    }
+    if let Some(h) = std::env::var_os("USERPROFILE") {
+        dirs.push(PathBuf::from(h).join(".bun").join("bin"));
+    }
     dirs.iter().flat_map(|d| file_names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
 }
 
@@ -51,6 +58,11 @@ pub fn claude_installed() -> bool {
 #[tauri::command]
 pub fn gemini_cli_installed() -> bool {
     find_cli("gemini").is_some()
+}
+
+#[tauri::command]
+pub fn agy_installed() -> bool {
+    find_cli("agy").is_some()
 }
 
 struct Ran {
@@ -128,6 +140,22 @@ pub async fn gemini_cli_chat(model: String, history: Vec<TurnIn>, question: Stri
     gemini_cli::parse_output(&ran.stdout, ran.code, &ran.stderr).map_err(|message| {
         if signin {
             ChatFail { kind: "signin", message: "Gemini CLI is not signed in.".into() }
+        } else {
+            other(message)
+        }
+    })
+}
+
+/// One answer from the user's own Antigravity CLI, signed in with their Google account.
+/// It runs in plan (read-only) mode, in an empty folder. The prompt is an argument, so it is kept short.
+#[tauri::command]
+pub async fn agy_chat(history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
+    let exe = find_cli("agy").ok_or_else(|| other("Antigravity CLI is not installed."))?;
+    let prompt = antigravity::fit_prompt(SYSTEM, &turns(history), &question, antigravity::MAX_PROMPT).map_err(other)?;
+    let ran = run_cli(&exe, antigravity::build_args(&prompt), "", "claudia-agy-run", "Antigravity CLI").await?;
+    antigravity::parse_output(&ran.stdout, ran.stderr.as_bytes()).map_err(|message| {
+        if antigravity::needs_login(&message) {
+            ChatFail { kind: "signin", message: "Antigravity CLI is not signed in.".into() }
         } else {
             other(message)
         }
@@ -233,6 +261,9 @@ pub async fn gemini_chat(model: String, history: Vec<TurnIn>, question: String) 
 mod tests {
     use super::*;
 
+    /// These tests change PATH and HOME, so they take turns.
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn run<T>(f: impl std::future::Future<Output = T>) -> T {
         tauri::async_runtime::block_on(f)
     }
@@ -250,6 +281,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn claude_run_reads_the_answer_and_sorts_sign_in_errors() {
+        let _lock = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("claudia-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         script(&dir, "claude", r#"IN=$(cat); printf '{"result":"you said: %s","is_error":false}' "$IN""#);
@@ -270,6 +302,7 @@ mod tests {
     /// The real Gemini CLI, when it is on PATH and nobody is signed in: Claudia must say sign in.
     #[test]
     fn gemini_cli_without_a_login_asks_the_user_to_sign_in() {
+        let _lock = ENV.lock().unwrap_or_else(|e| e.into_inner());
         if find_cli("gemini").is_none() {
             eprintln!("skipped: gemini is not on PATH");
             return;
@@ -280,5 +313,32 @@ mod tests {
         std::env::set_var("USERPROFILE", &home);
         let err = run(gemini_cli_chat(String::new(), vec![], "What is 2+2?".into())).err().unwrap();
         assert_eq!(err.kind, "signin", "got: {}", err.message);
+    }
+
+    /// A stand-in `agy`: the prompt must arrive as the -p argument, plan mode must be on,
+    /// the JSON answer is read back, and a sign-in error is sorted out.
+    #[cfg(unix)]
+    #[test]
+    fn agy_run_reads_the_answer_and_sorts_sign_in_errors() {
+        let _lock = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("claudia-agy-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        script(
+            &dir,
+            "agy",
+            r#"[ "$1" = "-p" ] || exit 9; echo "$@" | grep -q -- '--mode plan' || exit 8; printf '{"status":"SUCCESS","response":"got: %s"}' "$(echo "$2" | tail -n 1)""#,
+        );
+        std::env::set_var("PATH", format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default()));
+
+        let ok = run(agy_chat(vec![], "hello".into())).ok().unwrap();
+        assert_eq!(ok, "got: User: hello");
+
+        script(&dir, "agy", r#"printf '{"error":{"message":"Please sign in."}}'"#);
+        let err = run(agy_chat(vec![], "hi".into())).err().unwrap();
+        assert_eq!(err.kind, "signin");
+
+        script(&dir, "agy", r#"printf '{"error":{"message":"Quota exceeded."}}'"#);
+        let err = run(agy_chat(vec![], "hi".into())).err().unwrap();
+        assert_eq!((err.kind, err.message.as_str()), ("other", "Quota exceeded."));
     }
 }

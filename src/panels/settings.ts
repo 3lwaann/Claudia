@@ -1,6 +1,6 @@
 import { register } from "../core/registry.ts";
 import { call, inTauri } from "../core/bridge.ts";
-import { claudeHelp, geminiCliHelp, type Help } from "../core/claude-status.ts";
+import { antigravityHelp, claudeHelp, geminiCliHelp, type Help } from "../core/claude-status.ts";
 import { geminiKeyBox } from "./gemini-key.ts";
 
 function section(title: string): HTMLElement {
@@ -41,10 +41,11 @@ register("settings", (root) => {
   root.append(logins, keys, about);
 
   if (inTauri()) {
-    void Promise.all([call<boolean>("claude_installed"), call<boolean>("gemini_cli_installed")]).then(([c, g]) => {
+    void Promise.all([call<boolean>("claude_installed"), call<boolean>("gemini_cli_installed"), call<boolean>("agy_installed")]).then(([c, g, a]) => {
       logins.append(
         statusLine("Claude Code", c, claudeHelp({ installed: c, problem: null }) ?? claudeHelp({ installed: false, problem: null })),
-        statusLine("Gemini CLI", g, geminiCliHelp({ installed: g, problem: null }) ?? geminiCliHelp({ installed: false, problem: null })),
+        statusLine("Antigravity CLI (Gemini with your Google login)", a, antigravityHelp({ installed: a, problem: null }) ?? antigravityHelp({ installed: false, problem: null })),
+        statusLine("Gemini CLI (work account or key)", g, geminiCliHelp({ installed: g, problem: null }) ?? geminiCliHelp({ installed: false, problem: null })),
       );
     });
   }

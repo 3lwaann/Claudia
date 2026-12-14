@@ -50,6 +50,8 @@ pub fn run() {
             chat::claude_installed,
             chat::claude_chat,
             chat::gemini_cli_installed,
+            chat::agy_installed,
+            chat::agy_chat,
             chat::gemini_cli_chat,
             chat::open_claude_code,
             chat::gemini_has_key,
