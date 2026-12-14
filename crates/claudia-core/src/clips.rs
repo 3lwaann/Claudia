@@ -27,9 +27,80 @@ pub fn push_recent(recent: &mut Vec<Clip>, clip: Clip) {
     recent.truncate(RECENT_LIMIT);
 }
 
+/// Decides, once a second, whether the clipboard has a new copy to read.
+/// Copies made before the history was turned on are never listed, and neither
+/// is text Claudia put there itself (from the phone).
+#[derive(Default)]
+pub struct Watcher {
+    last: u32,
+    started: bool,
+    own: Option<u32>,
+}
+
+impl Watcher {
+    /// `seq` is the clipboard's change counter. True means: read the clipboard now.
+    pub fn observe(&mut self, watching: bool, seq: u32) -> bool {
+        if !watching {
+            // Keep the counter current, so turning on starts from what is there now.
+            self.started = false;
+            self.last = seq;
+            return false;
+        }
+        if !std::mem::replace(&mut self.started, true) {
+            self.last = seq;
+            return false;
+        }
+        if seq == self.last {
+            return false;
+        }
+        self.last = seq;
+        self.own.take() != Some(seq)
+    }
+
+    /// Claudia just wrote the clipboard itself; `seq` is the counter right after.
+    pub fn own_write(&mut self, seq: u32) {
+        self.own = Some(seq);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_made_before_turning_on_is_not_listed() {
+        let mut w = Watcher::default();
+        assert!(!w.observe(false, 5)); // copied while off
+        assert!(!w.observe(true, 5)); // first look only notes it
+        assert!(!w.observe(true, 5));
+    }
+
+    #[test]
+    fn a_new_copy_while_on_is_listed_once() {
+        let mut w = Watcher::default();
+        w.observe(true, 5);
+        assert!(w.observe(true, 6));
+        assert!(!w.observe(true, 6));
+    }
+
+    #[test]
+    fn the_first_copy_after_off_then_on_is_listed() {
+        let mut w = Watcher::default();
+        w.observe(true, 5);
+        assert!(w.observe(true, 6));
+        w.observe(false, 6); // turned off
+        w.observe(true, 6); // turned on again, nothing copied yet
+        assert!(w.observe(true, 7), "X copied after turning on must appear");
+    }
+
+    #[test]
+    fn text_claudia_wrote_itself_is_skipped_but_the_next_copy_is_not() {
+        let mut w = Watcher::default();
+        w.observe(true, 5);
+        w.own_write(6);
+        assert!(!w.observe(true, 6));
+        assert!(w.observe(true, 7));
+    }
 
     fn clip(id: u64, text: &str) -> Clip {
         Clip { id, text: text.into(), date: id }

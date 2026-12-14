@@ -4,7 +4,7 @@
 use claudia_core::phone::{self, Api, Route};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
-use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tiny_http::{Header, Request, Response, Server};
@@ -72,6 +72,7 @@ fn lan_ip() -> Option<Ipv4Addr> {
 
 #[cfg(not(test))]
 fn lan_ip_real() -> Option<Ipv4Addr> {
+    use std::net::UdpSocket;
     let s = UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.0.2.1:9").ok()?;
     match s.local_addr().ok()?.ip() {

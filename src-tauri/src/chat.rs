@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const SYSTEM: &str = "You are Claudia, a small helper on the user's PC. Be brief and clear. Use simple English. Put code in code blocks.";
 
@@ -96,14 +96,47 @@ async fn run_cli(exe: &std::path::Path, args: Vec<String>, prompt: &str, folder:
     cmd.creation_flags(0x0800_0000); // no console window
 
     let mut child = cmd.spawn().map_err(|e| other(format!("Could not start {name}: {e}")))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(prompt.as_bytes()).await.map_err(|e| other(e.to_string()))?;
+    let pid = child.id();
+    let mut stdin = child.stdin.take();
+    let mut stdout = child.stdout.take().ok_or_else(|| other("No output pipe."))?;
+    let mut stderr = child.stderr.take().ok_or_else(|| other("No error pipe."))?;
+
+    let work = async {
+        // A tool that fails at once (not signed in) may never read its input.
+        // A failed write is not an error: its own message is what the user needs.
+        let write = async {
+            if let Some(mut s) = stdin.take() {
+                let _ = s.write_all(prompt.as_bytes()).await;
+            }
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let (_, read_out, read_err) = tokio::join!(write, stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
+        read_out.and(read_err).map_err(|e| other(e.to_string()))?;
+        let status = child.wait().await.map_err(|e| other(e.to_string()))?;
+        Ok::<Ran, ChatFail>(Ran { code: status.code(), stdout: out, stderr: String::from_utf8_lossy(&err).into_owned() })
+    };
+    match tokio::time::timeout(Duration::from_secs(180), work).await {
+        Ok(ran) => ran,
+        Err(_) => {
+            kill_tree(pid);
+            Err(other(format!("{name} took too long to answer.")))
+        }
     }
-    let out = tokio::time::timeout(Duration::from_secs(180), child.wait_with_output())
-        .await
-        .map_err(|_| other(format!("{name} took too long to answer.")))?
-        .map_err(|e| other(e.to_string()))?;
-    Ok(Ran { code: out.status.code(), stdout: out.stdout, stderr: String::from_utf8_lossy(&out.stderr).into_owned() })
+}
+
+/// Stops a tool and everything it started. An npm `.cmd` tool runs through cmd.exe and node,
+/// and killing only the first process would leave node running.
+fn kill_tree(pid: Option<u32>) {
+    #[cfg(windows)]
+    if let Some(pid) = pid {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000)
+            .status();
+    }
+    #[cfg(not(windows))]
+    let _ = pid;
 }
 
 #[tauri::command]
@@ -292,7 +325,7 @@ mod tests {
 
         script(&dir, "claude", r#"printf '{"result":"Invalid API key. Please run /login","is_error":true}'"#);
         let err = run(claude_ask("sonnet".into(), vec![], "hi".into())).err().unwrap();
-        assert_eq!(err.kind, "signin");
+        assert_eq!(err.kind, "signin", "got: {}", err.message);
 
         script(&dir, "claude", "exit 0");
         let err = run(claude_ask("sonnet".into(), vec![], "hi".into())).err().unwrap();
@@ -340,5 +373,23 @@ mod tests {
         script(&dir, "agy", r#"printf '{"error":{"message":"Quota exceeded."}}'"#);
         let err = run(agy_chat(vec![], "hi".into())).err().unwrap();
         assert_eq!((err.kind, err.message.as_str()), ("other", "Quota exceeded."));
+    }
+
+    /// A tool that fails at once without reading its input (not signed in) must still
+    /// get its own message through, not "Broken pipe" from writing the prompt.
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_that_exits_without_reading_input_still_reports_its_error() {
+        let _lock = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("claudia-fast-exit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        script(&dir, "claude", r#"printf '{"result":"Not logged in. Please run /login","is_error":true}'; exit 1"#);
+        std::env::set_var("PATH", format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default()));
+        // Bigger than a pipe holds, so the write cannot finish into a dead process.
+        let big = "x".repeat(2 * 1024 * 1024);
+        for _ in 0..5 {
+            let err = run(claude_ask("sonnet".into(), vec![], big.clone())).err().unwrap();
+            assert_eq!(err.kind, "signin", "got: {}", err.message);
+        }
     }
 }

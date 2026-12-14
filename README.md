@@ -85,3 +85,9 @@ Built and tested on Linux. The pure logic has unit tests. The phone server has a
 Ideas and some logic come from [Coucou](https://github.com/Louis-CFM/coucou) (MIT). See `NOTICE.md`. Claudia does not use Coucou's name, character, icons or sounds.
 
 MIT licence. See `LICENSE`.
+
+## Phone link notes
+
+- Use it on your home wifi only. The link is plain HTTP with a secret token, so anyone on the same network who sees the link could use it. Turn it off on public wifi.
+- If your phone cannot connect, Windows Firewall may be blocking it. Allow Claudia on private networks when Windows asks.
+- Use "Reset link" if you think the link leaked.

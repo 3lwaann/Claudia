@@ -1,9 +1,9 @@
 //! Clipboard history. Off until the user turns it on. Kept in memory, never on disk.
 //! Password managers mark what no watcher should see: those copies are skipped.
 
-use claudia_core::clips::{push_recent, usable, Clip};
+use claudia_core::clips::{push_recent, usable, Clip, Watcher};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static WATCHING: AtomicBool = AtomicBool::new(false);
@@ -49,31 +49,21 @@ mod os {
     }
 }
 
+static WATCHER: LazyLock<Mutex<Watcher>> = LazyLock::new(|| Mutex::new(Watcher::default()));
+
 /// Starts the watcher thread once. It does nothing while the switch is off.
 pub fn start() {
-    std::thread::spawn(|| {
-        let mut last = 0;
-        let mut started = false;
-        loop {
-            std::thread::sleep(Duration::from_secs(1));
-            if !WATCHING.load(Ordering::SeqCst) {
-                started = false;
-                continue;
-            }
-            let seq = os::seq();
-            if seq == last {
-                continue;
-            }
-            last = seq;
-            // The first look only notes what is there: a copy from before the switch is not listed.
-            if !std::mem::replace(&mut started, true) || os::secret_on_clipboard() {
-                continue;
-            }
-            if let Some(text) = os::read_text().as_deref().and_then(usable) {
-                let clip = Clip { id: NEXT_ID.fetch_add(1, Ordering::SeqCst), text, date: now_ms() };
-                if let Ok(mut r) = RECENT.lock() {
-                    push_recent(&mut r, clip);
-                }
+    std::thread::spawn(|| loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let watching = WATCHING.load(Ordering::SeqCst);
+        let new_copy = WATCHER.lock().unwrap_or_else(|e| e.into_inner()).observe(watching, os::seq());
+        if !new_copy || os::secret_on_clipboard() {
+            continue;
+        }
+        if let Some(text) = os::read_text().as_deref().and_then(usable) {
+            let clip = Clip { id: NEXT_ID.fetch_add(1, Ordering::SeqCst), text, date: now_ms() };
+            if let Ok(mut r) = RECENT.lock() {
+                push_recent(&mut r, clip);
             }
         }
     });
@@ -81,7 +71,11 @@ pub fn start() {
 
 /// Puts text on the clipboard without listing it in the history.
 pub fn put(text: &str) -> Result<(), String> {
-    os::write_text(text)
+    // Hold the watcher's lock, so it cannot look between the write and the note.
+    let mut w = WATCHER.lock().unwrap_or_else(|e| e.into_inner());
+    os::write_text(text)?;
+    w.own_write(os::seq());
+    Ok(())
 }
 
 /// The kept copies, newest first.

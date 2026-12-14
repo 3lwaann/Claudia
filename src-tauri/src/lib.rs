@@ -11,10 +11,10 @@ use tauri::{
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-/// Shows the widget, or hides it when it is already in front.
+/// Shows the widget, or hides it when it is already showing.
 fn toggle(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
+        if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
         } else {
             let _ = w.show();

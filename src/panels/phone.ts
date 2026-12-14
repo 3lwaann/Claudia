@@ -44,10 +44,7 @@ register("phone", (root) => {
     const help = document.createElement("p");
     help.className = "note";
     help.textContent = "Scan this with your phone camera. Then add the page to your home screen.";
-    const link = document.createElement("div");
-    link.className = "card";
-    link.textContent = s.url;
-    box.append(card, help, link);
+    box.append(card, help);
   }
 
   const run = async (cmd: string) => {
