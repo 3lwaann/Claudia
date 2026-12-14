@@ -3,6 +3,7 @@ import { PANELS, type PanelId } from "./core/panels.ts";
 import { inTauri } from "./core/bridge.ts";
 import { mountFor } from "./core/registry.ts";
 import "./panels/ocr.ts";
+import "./panels/code.ts";
 
 const tabs = document.getElementById("tabs")!;
 const panel = document.getElementById("panel")!;
