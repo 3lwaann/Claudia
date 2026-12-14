@@ -41,6 +41,7 @@ fn find_cli(name: &str) -> Option<PathBuf> {
         dirs.push(PathBuf::from(a).join("npm"));
     }
     if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(&l).join("agy").join("bin"));
         dirs.push(PathBuf::from(&l).join("Volta").join("bin"));
         dirs.push(PathBuf::from(l).join("pnpm"));
     }
