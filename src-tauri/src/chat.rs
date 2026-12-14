@@ -219,6 +219,30 @@ pub fn open_claude_code(folder: String) -> Result<(), String> {
     }
 }
 
+/// Opens a terminal window with one of the helper tools, so you can sign in.
+/// Uses the tool's full path, so it does not matter if PATH is set.
+#[tauri::command]
+pub fn open_sign_in(tool: String) -> Result<(), String> {
+    if !matches!(tool.as_str(), "claude" | "agy" | "gemini") {
+        return Err("Unknown tool.".into());
+    }
+    let path = find_cli(&tool).ok_or("That tool is not installed yet.")?;
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd")
+            .args(["/c", "start", "Sign in"])
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("Opening a terminal works on Windows only.".into())
+    }
+}
+
 // ── Gemini (optional) ────────────────────────────────────────────────────────
 
 #[cfg(windows)]

@@ -85,6 +85,13 @@ register("chat", (root) => {
     const ol = el("ol");
     for (const s of h.steps) ol.append(el("li", "", s));
     card.append(ol);
+    const st = provider.value === "agy" ? agy : provider.value === "gemini-cli" ? geminiCli : claude;
+    if (st.installed) {
+      const tool = provider.value === "agy" ? "agy" : provider.value === "gemini-cli" ? "gemini" : "claude";
+      const b = el("button", "act", "Open sign-in window");
+      b.addEventListener("click", () => void call<void>("open_sign_in", { tool }).catch((e) => add("assistant", String(e), true)));
+      card.append(b);
+    }
     help.append(card);
   }
 

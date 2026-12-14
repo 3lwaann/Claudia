@@ -12,11 +12,18 @@ function section(title: string): HTMLElement {
   return s;
 }
 
-function statusLine(name: string, ready: boolean, help: Help | null): HTMLElement {
+function statusLine(name: string, ready: boolean, help: Help | null, tool: string): HTMLElement {
   const box = document.createElement("div");
   const p = document.createElement("p");
   p.textContent = ready ? `${name}: found. Sign in once in a terminal if you have not.` : `${name}: not found.`;
   box.append(p);
+  if (ready) {
+    const b = document.createElement("button");
+    b.className = "ghost";
+    b.textContent = "Open sign-in window";
+    b.addEventListener("click", () => void call<void>("open_sign_in", { tool }).catch((e) => (p.textContent = String(e))));
+    box.append(b);
+  }
   if (help && !ready) {
     const ol = document.createElement("ol");
     for (const s of help.steps) {
@@ -43,9 +50,9 @@ register("settings", (root) => {
   if (inTauri()) {
     void Promise.all([call<boolean>("claude_installed"), call<boolean>("gemini_cli_installed"), call<boolean>("agy_installed")]).then(([c, g, a]) => {
       logins.append(
-        statusLine("Claude Code", c, claudeHelp({ installed: c, problem: null }) ?? claudeHelp({ installed: false, problem: null })),
-        statusLine("Antigravity CLI (Gemini with your Google login)", a, antigravityHelp({ installed: a, problem: null }) ?? antigravityHelp({ installed: false, problem: null })),
-        statusLine("Gemini CLI (work account or key)", g, geminiCliHelp({ installed: g, problem: null }) ?? geminiCliHelp({ installed: false, problem: null })),
+        statusLine("Claude Code", c, claudeHelp({ installed: c, problem: null }) ?? claudeHelp({ installed: false, problem: null }), "claude"),
+        statusLine("Antigravity CLI (Gemini with your Google login)", a, antigravityHelp({ installed: a, problem: null }) ?? antigravityHelp({ installed: false, problem: null }), "agy"),
+        statusLine("Gemini CLI (work account or key)", g, geminiCliHelp({ installed: g, problem: null }) ?? geminiCliHelp({ installed: false, problem: null }), "gemini"),
       );
     });
   }

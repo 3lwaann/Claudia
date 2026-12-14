@@ -54,6 +54,7 @@ pub fn run() {
             chat::agy_chat,
             chat::gemini_cli_chat,
             chat::open_claude_code,
+            chat::open_sign_in,
             chat::gemini_has_key,
             chat::gemini_set_key,
             chat::gemini_clear_key,
