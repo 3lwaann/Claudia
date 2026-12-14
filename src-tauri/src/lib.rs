@@ -1,4 +1,5 @@
 mod chat;
+mod clips;
 mod ocr;
 
 use tauri::{
@@ -41,9 +42,13 @@ pub fn run() {
             chat::gemini_has_key,
             chat::gemini_set_key,
             chat::gemini_clear_key,
-            chat::gemini_chat
+            chat::gemini_chat,
+            clips::clips_view,
+            clips::clips_set_watching,
+            clips::clips_clear
         ])
         .setup(|app| {
+            clips::start();
             // Start with Windows, hidden in the tray.
             let _ = app.autolaunch().enable();
             let _ = app

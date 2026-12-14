@@ -3,6 +3,7 @@ import { PANELS, type PanelId } from "./core/panels.ts";
 import { inTauri } from "./core/bridge.ts";
 import { mountFor } from "./core/registry.ts";
 import "./panels/chat.ts";
+import "./panels/clips.ts";
 import "./panels/ocr.ts";
 import "./panels/code.ts";
 
