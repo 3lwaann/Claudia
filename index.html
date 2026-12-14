@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claudia</title>
+  </head>
+  <body>
+    <div id="app">
+      <header data-tauri-drag-region>
+        <img src="/claudia.svg" alt="" width="22" height="22" />
+        <strong data-tauri-drag-region>Claudia</strong>
+        <button id="close" title="Hide (Ctrl+Alt+Space)">x</button>
+      </header>
+      <nav id="tabs"></nav>
+      <main id="panel"></main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

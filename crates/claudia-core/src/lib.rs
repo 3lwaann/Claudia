@@ -1,0 +1,1 @@
+//! Pure logic for Claudia. No Tauri, no OS calls, so it tests anywhere.
