@@ -1,2 +1,4 @@
 //! Pure logic for Claudia. No Tauri, no OS calls, so it tests anywhere.
 pub mod ocr;
+pub mod claude;
+pub mod gemini;

@@ -2,6 +2,7 @@ import "./style.css";
 import { PANELS, type PanelId } from "./core/panels.ts";
 import { inTauri } from "./core/bridge.ts";
 import { mountFor } from "./core/registry.ts";
+import "./panels/chat.ts";
 import "./panels/ocr.ts";
 import "./panels/code.ts";
 

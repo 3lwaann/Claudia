@@ -1,3 +1,4 @@
+mod chat;
 mod ocr;
 
 use tauri::{
@@ -32,7 +33,16 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![ocr::ocr_image])
+        .invoke_handler(tauri::generate_handler![
+            ocr::ocr_image,
+            chat::claude_installed,
+            chat::claude_chat,
+            chat::open_claude_code,
+            chat::gemini_has_key,
+            chat::gemini_set_key,
+            chat::gemini_clear_key,
+            chat::gemini_chat
+        ])
         .setup(|app| {
             // Start with Windows, hidden in the tray.
             let _ = app.autolaunch().enable();
