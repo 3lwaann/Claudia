@@ -5,6 +5,7 @@ import { mountFor } from "./core/registry.ts";
 import "./panels/chat.ts";
 import "./panels/clips.ts";
 import "./panels/ocr.ts";
+import "./panels/phone.ts";
 import "./panels/code.ts";
 
 const tabs = document.getElementById("tabs")!;
@@ -34,5 +35,11 @@ document.getElementById("close")!.addEventListener("click", async () => {
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") document.getElementById("close")!.click();
 });
+
+if (inTauri()) {
+  void import("@tauri-apps/api/event").then(({ listen }) =>
+    listen<PanelId>("open-panel", (e) => show(e.payload)),
+  );
+}
 
 show("chat");

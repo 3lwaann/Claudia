@@ -1,0 +1,9 @@
+{
+  "name": "Claudia",
+  "short_name": "Claudia",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#14121c",
+  "theme_color": "#2a2150",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

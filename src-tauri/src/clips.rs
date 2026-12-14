@@ -84,6 +84,11 @@ pub fn put(text: &str) -> Result<(), String> {
     os::write_text(text)
 }
 
+/// The kept copies, newest first.
+pub fn recent() -> Vec<Clip> {
+    RECENT.lock().map(|r| r.clone()).unwrap_or_default()
+}
+
 #[derive(serde::Serialize)]
 pub struct View {
     watching: bool,

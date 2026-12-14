@@ -11,8 +11,8 @@ const SYSTEM: &str = "You are Claudia, a small helper on the user's PC. Be brief
 
 #[derive(Deserialize)]
 pub struct TurnIn {
-    role: String,
-    text: String,
+    pub role: String,
+    pub text: String,
 }
 
 fn turns(h: Vec<TurnIn>) -> Vec<claude::Turn> {
@@ -22,8 +22,8 @@ fn turns(h: Vec<TurnIn>) -> Vec<claude::Turn> {
 #[derive(Serialize)]
 pub struct ChatFail {
     /// "signin" when Claude Code needs a login, otherwise "other".
-    kind: &'static str,
-    message: String,
+    pub kind: &'static str,
+    pub message: String,
 }
 
 fn other(message: impl Into<String>) -> ChatFail {
@@ -48,9 +48,13 @@ pub fn claude_installed() -> bool {
     find_claude().is_some()
 }
 
-/// One answer from the user's own Claude Code. It can only answer: no tools, no files.
 #[tauri::command]
 pub async fn claude_chat(model: String, history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
+    claude_ask(model, history, question).await
+}
+
+/// One answer from the user's own Claude Code. It can only answer: no tools, no files.
+pub async fn claude_ask(model: String, history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
     let exe = find_claude().ok_or_else(|| other("Claude Code is not installed."))?;
     let model = if ["opus", "sonnet", "haiku"].contains(&model.as_str()) { model } else { "sonnet".into() };
     let prompt = claude::chat_prompt(&turns(history), &question);

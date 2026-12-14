@@ -29,17 +29,21 @@ fn recognize(_png: Vec<u8>) -> Result<String, String> {
     Err("Scanning text works on Windows only.".into())
 }
 
-/// Scans a PNG image and returns its text.
-#[tauri::command]
-pub async fn ocr_image(request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
-        return Err("Expected image bytes.".into());
-    };
-    let data = data.clone();
+/// Scans PNG bytes and returns the text. Shared by the widget and the phone page.
+pub async fn scan_png(data: Vec<u8>) -> Result<String, String> {
     let (w, h) = ocr::png_size(&data).ok_or("That is not a PNG image.")?;
     ocr::check_size(w, h)?;
     let raw = tauri::async_runtime::spawn_blocking(move || recognize(data))
         .await
         .map_err(|e| e.to_string())??;
     ocr::finish(&raw)
+}
+
+/// Scans a PNG image and returns its text.
+#[tauri::command]
+pub async fn ocr_image(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("Expected image bytes.".into());
+    };
+    scan_png(data.clone()).await
 }
