@@ -1,6 +1,6 @@
 //! Chat commands: Claude Code through the user's own login, and optional Gemini.
 
-use claudia_core::{claude, gemini};
+use claudia_core::{claude, gemini, gemini_cli};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -30,9 +30,9 @@ fn other(message: impl Into<String>) -> ChatFail {
     ChatFail { kind: "other", message: message.into() }
 }
 
-/// The Claude Code program, if it is installed.
-fn find_claude() -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
+/// A command-line tool (`claude`, `gemini`), if it is installed.
+fn find_cli(name: &str) -> Option<PathBuf> {
+    let file_names: Vec<String> = if cfg!(windows) { vec![format!("{name}.exe"), format!("{name}.cmd")] } else { vec![name.to_string()] };
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     if let Some(h) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
         dirs.push(PathBuf::from(h).join(".local").join("bin"));
@@ -40,29 +40,32 @@ fn find_claude() -> Option<PathBuf> {
     if let Some(a) = std::env::var_os("APPDATA") {
         dirs.push(PathBuf::from(a).join("npm"));
     }
-    dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
+    dirs.iter().flat_map(|d| file_names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
 }
 
 #[tauri::command]
 pub fn claude_installed() -> bool {
-    find_claude().is_some()
+    find_cli("claude").is_some()
 }
 
 #[tauri::command]
-pub async fn claude_chat(model: String, history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
-    claude_ask(model, history, question).await
+pub fn gemini_cli_installed() -> bool {
+    find_cli("gemini").is_some()
 }
 
-/// One answer from the user's own Claude Code. It can only answer: no tools, no files.
-pub async fn claude_ask(model: String, history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
-    let exe = find_claude().ok_or_else(|| other("Claude Code is not installed."))?;
-    let model = if ["opus", "sonnet", "haiku"].contains(&model.as_str()) { model } else { "sonnet".into() };
-    let prompt = claude::chat_prompt(&turns(history), &question);
-    let workdir = std::env::temp_dir().join("claudia-run");
+struct Ran {
+    code: Option<i32>,
+    stdout: Vec<u8>,
+    stderr: String,
+}
+
+/// Runs a tool once in an empty folder of ours: the prompt goes on stdin, no window shows.
+async fn run_cli(exe: &std::path::Path, args: Vec<String>, prompt: &str, folder: &str, name: &str) -> Result<Ran, ChatFail> {
+    let workdir = std::env::temp_dir().join(folder);
     std::fs::create_dir_all(&workdir).map_err(|e| other(e.to_string()))?;
 
-    let mut cmd = tokio::process::Command::new(&exe);
-    cmd.args(claude::build_args(&model, SYSTEM, &[]))
+    let mut cmd = tokio::process::Command::new(exe);
+    cmd.args(args)
         .current_dir(&workdir)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
@@ -80,23 +83,53 @@ pub async fn claude_ask(model: String, history: Vec<TurnIn>, question: String) -
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // no console window
 
-    let mut child = cmd.spawn().map_err(|e| other(format!("Could not start Claude Code: {e}")))?;
+    let mut child = cmd.spawn().map_err(|e| other(format!("Could not start {name}: {e}")))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(prompt.as_bytes()).await.map_err(|e| other(e.to_string()))?;
     }
     let out = tokio::time::timeout(Duration::from_secs(180), child.wait_with_output())
         .await
-        .map_err(|_| other("Claude Code took too long to answer."))?
+        .map_err(|_| other(format!("{name} took too long to answer.")))?
         .map_err(|e| other(e.to_string()))?;
-    claude::parse_output(&out.stdout).map_err(|msg| {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        let full = match stderr.trim().lines().last() {
+    Ok(Ran { code: out.status.code(), stdout: out.stdout, stderr: String::from_utf8_lossy(&out.stderr).into_owned() })
+}
+
+#[tauri::command]
+pub async fn claude_chat(model: String, history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
+    claude_ask(model, history, question).await
+}
+
+/// One answer from the user's own Claude Code. It can only answer: no tools, no files.
+pub async fn claude_ask(model: String, history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
+    let exe = find_cli("claude").ok_or_else(|| other("Claude Code is not installed."))?;
+    let model = if ["opus", "sonnet", "haiku"].contains(&model.as_str()) { model } else { "sonnet".into() };
+    let prompt = claude::chat_prompt(&turns(history), &question);
+    let ran = run_cli(&exe, claude::build_args(&model, SYSTEM, &[]), &prompt, "claudia-run", "Claude Code").await?;
+    claude::parse_output(&ran.stdout).map_err(|msg| {
+        let full = match ran.stderr.trim().lines().last() {
             Some(last) if !last.is_empty() => format!("{msg} ({last})"),
             _ => msg,
         };
         match claude::classify_error(&full) {
             claude::Problem::NotSignedIn => ChatFail { kind: "signin", message: full },
             claude::Problem::Other(m) => other(m),
+        }
+    })
+}
+
+/// One answer from the user's own Gemini CLI, signed in with their Google account.
+/// It runs in plan (read-only) mode, in an empty folder.
+#[tauri::command]
+pub async fn gemini_cli_chat(model: String, history: Vec<TurnIn>, question: String) -> Result<String, ChatFail> {
+    let exe = find_cli("gemini").ok_or_else(|| other("Gemini CLI is not installed."))?;
+    let prompt = claude::chat_prompt(&turns(history), &question);
+    let ran = run_cli(&exe, gemini_cli::build_args(&model, SYSTEM), &prompt, "claudia-gemini-run", "Gemini CLI").await?;
+    let signin = gemini_cli::needs_login(&ran.stderr, ran.code);
+    gemini_cli::parse_output(&ran.stdout, ran.code, &ran.stderr).map_err(|message| {
+        if signin {
+            ChatFail { kind: "signin", message: "Gemini CLI is not signed in.".into() }
+        } else {
+            other(message)
         }
     })
 }
@@ -194,4 +227,58 @@ pub async fn gemini_chat(model: String, history: Vec<TurnIn>, question: String) 
     .await
     .map_err(|e| e.to_string())??;
     gemini::parse_response(&bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run<T>(f: impl std::future::Future<Output = T>) -> T {
+        tauri::async_runtime::block_on(f)
+    }
+
+    #[cfg(unix)]
+    fn script(dir: &std::path::Path, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join(name);
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A stand-in `claude` that echoes what it was given, to prove the run end to end:
+    /// the prompt reaches stdin, the answer is read back, and a sign-in error is sorted out.
+    #[cfg(unix)]
+    #[test]
+    fn claude_run_reads_the_answer_and_sorts_sign_in_errors() {
+        let dir = std::env::temp_dir().join(format!("claudia-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        script(&dir, "claude", r#"IN=$(cat); printf '{"result":"you said: %s","is_error":false}' "$IN""#);
+        std::env::set_var("PATH", format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default()));
+
+        let ok = run(claude_ask("sonnet".into(), vec![], "hello".into())).ok().unwrap();
+        assert_eq!(ok, "you said: hello");
+
+        script(&dir, "claude", r#"printf '{"result":"Invalid API key. Please run /login","is_error":true}'"#);
+        let err = run(claude_ask("sonnet".into(), vec![], "hi".into())).err().unwrap();
+        assert_eq!(err.kind, "signin");
+
+        script(&dir, "claude", "exit 0");
+        let err = run(claude_ask("sonnet".into(), vec![], "hi".into())).err().unwrap();
+        assert_eq!(err.kind, "other");
+    }
+
+    /// The real Gemini CLI, when it is on PATH and nobody is signed in: Claudia must say sign in.
+    #[test]
+    fn gemini_cli_without_a_login_asks_the_user_to_sign_in() {
+        if find_cli("gemini").is_none() {
+            eprintln!("skipped: gemini is not on PATH");
+            return;
+        }
+        let home = std::env::temp_dir().join(format!("claudia-gemini-home-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::env::set_var("HOME", &home);
+        std::env::set_var("USERPROFILE", &home);
+        let err = run(gemini_cli_chat(String::new(), vec![], "What is 2+2?".into())).err().unwrap();
+        assert_eq!(err.kind, "signin", "got: {}", err.message);
+    }
 }

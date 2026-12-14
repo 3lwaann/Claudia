@@ -1,6 +1,7 @@
 import { register } from "../core/registry.ts";
 import { call, inTauri } from "../core/bridge.ts";
-import { claudeHelp, type ClaudeStatus } from "../core/claude-status.ts";
+import { claudeHelp, geminiCliHelp, type ClaudeStatus } from "../core/claude-status.ts";
+import { geminiKeyBox } from "./gemini-key.ts";
 
 interface Turn {
   role: "user" | "assistant";
@@ -26,7 +27,8 @@ function option(select: HTMLSelectElement, value: string, label: string): void {
 
 register("chat", (root) => {
   const history: Turn[] = [];
-  const status: ClaudeStatus = { installed: true, problem: null };
+  const claude: ClaudeStatus = { installed: true, problem: null };
+  const geminiCli: ClaudeStatus = { installed: false, problem: null };
 
   const provider = el("select");
   option(provider, "claude", "Claude Code (your login)");
@@ -58,25 +60,17 @@ register("chat", (root) => {
   openRow.append(folder, openCode);
   const openMsg = el("p", "note");
 
-  // Gemini key (optional).
+  // Gemini API key (optional). Also in Settings.
   const keyBox = el("details");
-  keyBox.append(el("summary", "note", "Gemini (optional)"));
-  const key = el("input");
-  key.type = "password";
-  key.placeholder = "Paste your Gemini key";
-  const saveKey = el("button", "ghost", "Save key");
-  const dropKey = el("button", "ghost", "Remove key");
-  const keyRow = el("div", "row");
-  keyRow.append(saveKey, dropKey);
-  const keyMsg = el("p", "note", "The key stays on this PC. Gemini is only used when you pick it.");
-  keyBox.append(key, keyRow, keyMsg);
+  keyBox.append(el("summary", "note", "Gemini API key (optional)"));
+  keyBox.append(geminiKeyBox(() => void refreshProviders()));
 
   root.append(bar, help, log, input, el("div", "row"), note, openRow, openMsg, keyBox);
   root.querySelectorAll(".row")[1].append(send, clear);
 
   function drawHelp(): void {
     help.replaceChildren();
-    const h = claudeHelp(status);
+    const h = provider.value === "gemini-cli" ? geminiCliHelp(geminiCli) : provider.value === "claude" ? claudeHelp(claude) : null;
     if (!h) return;
     const card = el("div", "card");
     card.append(el("b", "", h.title));
@@ -105,14 +99,19 @@ register("chat", (root) => {
       const text =
         provider.value === "gemini"
           ? await call<string>("gemini_chat", { model: geminiModel.value, history, question: q })
-          : await call<string>("claude_chat", { model: model.value, history, question: q });
+          : provider.value === "gemini-cli"
+            ? await call<string>("gemini_cli_chat", { model: "", history, question: q })
+            : await call<string>("claude_chat", { model: model.value, history, question: q });
       history.push({ role: "user", text: q }, { role: "assistant", text });
       add("assistant", text);
-      status.problem = null;
+      claude.problem = null;
+      geminiCli.problem = null;
     } catch (e) {
       const f = e as Fail | string | Error;
       const message = typeof f === "string" ? f : f instanceof Error ? f.message : f.message;
-      if (typeof f === "object" && "kind" in f && f.kind === "signin") status.problem = "signin";
+      if (typeof f === "object" && "kind" in f && f.kind === "signin") {
+        (provider.value === "gemini-cli" ? geminiCli : claude).problem = "signin";
+      }
       add("assistant", message, true);
     } finally {
       wait.remove();
@@ -130,9 +129,9 @@ register("chat", (root) => {
     log.replaceChildren();
   });
   provider.addEventListener("change", () => {
-    const g = provider.value === "gemini";
-    model.hidden = g;
-    geminiModel.hidden = !g;
+    model.hidden = provider.value !== "claude";
+    geminiModel.hidden = provider.value !== "gemini";
+    drawHelp();
   });
   openCode.addEventListener("click", async () => {
     try {
@@ -142,39 +141,27 @@ register("chat", (root) => {
       openMsg.textContent = String(e);
     }
   });
-  saveKey.addEventListener("click", async () => {
-    try {
-      await call<void>("gemini_set_key", { key: key.value });
-      key.value = "";
-      keyMsg.textContent = "Saved.";
-      await refreshGemini();
-    } catch (e) {
-      keyMsg.textContent = String(e);
+  /** Gemini shows in the list when the CLI is found or a key is saved. */
+  async function refreshProviders(): Promise<void> {
+    const wanted: [string, string, boolean][] = [
+      ["gemini-cli", "Gemini (your Google login)", geminiCli.installed],
+      ["gemini", "Gemini (API key)", await call<boolean>("gemini_has_key")],
+    ];
+    for (const [value, label, on] of wanted) {
+      const present = [...provider.options].some((o) => o.value === value);
+      if (on && !present) option(provider, value, label);
+      if (!on && present) provider.querySelector(`option[value="${value}"]`)?.remove();
     }
-  });
-  dropKey.addEventListener("click", async () => {
-    await call<void>("gemini_clear_key");
-    keyMsg.textContent = "Removed.";
-    await refreshGemini();
-  });
-
-  /** Gemini shows in the list only while a key is saved. */
-  async function refreshGemini(): Promise<void> {
-    const has = await call<boolean>("gemini_has_key");
-    const present = [...provider.options].some((o) => o.value === "gemini");
-    if (has && !present) option(provider, "gemini", "Gemini (your key)");
-    if (!has && present) {
-      provider.querySelector('option[value="gemini"]')?.remove();
-      provider.value = "claude";
-      provider.dispatchEvent(new Event("change"));
-    }
+    if (![...provider.options].some((o) => o.value === provider.value)) provider.value = "claude";
+    provider.dispatchEvent(new Event("change"));
   }
 
   if (inTauri()) {
-    void call<boolean>("claude_installed").then((ok) => {
-      status.installed = ok;
+    void Promise.all([call<boolean>("claude_installed"), call<boolean>("gemini_cli_installed")]).then(async ([c, g]) => {
+      claude.installed = c;
+      geminiCli.installed = g;
+      await refreshProviders();
       drawHelp();
     });
-    void refreshGemini();
   }
 });

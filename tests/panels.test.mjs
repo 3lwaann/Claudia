@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PANELS, PANEL_IDS } from "../src/core/panels.ts";
 
 test("Claudia has exactly these panels, in this order", () => {
-  assert.deepEqual(PANEL_IDS, ["chat", "clips", "ocr", "code", "phone"]);
+  assert.deepEqual(PANEL_IDS, ["chat", "clips", "ocr", "code", "phone", "settings"]);
 });
 
 test("every panel has a label and an icon letter", () => {

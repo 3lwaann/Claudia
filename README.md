@@ -12,7 +12,8 @@ Most of it works offline and costs no tokens.
 | Clipboard: your last 30 copies, in memory only, off until you turn it on | Yes | No |
 | Code tools: format JSON, compare text, test a regex, Base64, SHA-256, snippets | Yes | No |
 | Chat with Claude Code, using your own Claude login | No | Uses your Claude plan limits |
-| Chat with Gemini, only if you add a key | No | Uses your Gemini key |
+| Chat with Gemini using your Google login (Gemini CLI) | No | Uses your Google account limits |
+| Chat with Gemini using an API key, only if you add one | No | Uses your Gemini key |
 | Phone: use Claudia from your phone on your home wifi | Yes | Chat uses your Claude plan |
 
 ## Keys
@@ -25,7 +26,7 @@ To scan something on your screen, press `Win+Shift+S`, snip it, then press `Ctrl
 
 ## Claude without an API
 
-Claudia runs the `claude` tool you already have. It never reads your login.
+Claudia runs the `claude` tool you already have. The **Settings** panel shows if it was found. It never reads your login.
 
 1. Install Node.js, then run: `npm install -g @anthropic-ai/claude-code`
 2. Run `claude` in a terminal and sign in once.
@@ -37,7 +38,16 @@ This uses your Claude plan limits. It is "no API key", not "no limits".
 
 ## Gemini (optional)
 
-In the Chat panel, open **Gemini (optional)**, paste your key and save. It is stored in Windows Credential Manager. Gemini shows in the list only while a key is saved.
+Two ways. You can use either one or both.
+
+**With your Google login (no key):**
+1. Run: `npm install -g @google/gemini-cli`
+2. Run `gemini` in a terminal and choose **Login with Google**.
+3. Open Claudia. **Gemini (your Google login)** appears in the Chat list.
+
+Claudia runs the tool in read-only mode in an empty folder, so chat only answers. Google's own limits apply to your account.
+
+**With an API key:** paste it in **Settings** (or in Chat, under **Gemini API key**). It is stored in Windows Credential Manager. **Gemini (API key)** shows in the list only while a key is saved.
 
 ## Phone
 

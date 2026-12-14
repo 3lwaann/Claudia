@@ -6,7 +6,7 @@ header { display:flex; align-items:center; gap:8px; padding:10px 12px; backgroun
 header strong { flex:1; }
 header button { background:none; border:0; color:var(--dim); cursor:pointer; font-size:16px; }
 nav { display:flex; gap:4px; padding:6px; border-bottom:1px solid var(--line); overflow-x:auto; }
-nav button { background:none; border:0; color:var(--dim); padding:6px 10px; border-radius:8px; cursor:pointer; white-space:nowrap; }
+nav button { background:none; border:0; color:var(--dim); padding:6px 7px; font-size:13px; border-radius:8px; cursor:pointer; white-space:nowrap; }
 nav button.on { background:var(--card); color:var(--text); }
 main { flex:1; overflow:auto; padding:12px; }
 textarea, input[type=text], input[type=password], select { width:100%; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }

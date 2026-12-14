@@ -49,6 +49,8 @@ pub fn run() {
             ocr::ocr_image,
             chat::claude_installed,
             chat::claude_chat,
+            chat::gemini_cli_installed,
+            chat::gemini_cli_chat,
             chat::open_claude_code,
             chat::gemini_has_key,
             chat::gemini_set_key,

@@ -6,6 +6,7 @@ import "./panels/chat.ts";
 import "./panels/clips.ts";
 import "./panels/ocr.ts";
 import "./panels/phone.ts";
+import "./panels/settings.ts";
 import "./panels/code.ts";
 
 const tabs = document.getElementById("tabs")!;

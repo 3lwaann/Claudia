@@ -17,3 +17,22 @@ test("installed but not signed in: tells the user to sign in once", () => {
 test("ready: no help card", () => {
   assert.equal(claudeHelp({ installed: true, problem: null }), null);
 });
+
+import { geminiCliHelp } from "../src/core/claude-status.ts";
+
+test("gemini cli not installed: install and sign-in steps", () => {
+  const h = geminiCliHelp({ installed: false, problem: null });
+  assert.equal(h.title, "Gemini CLI is not installed");
+  assert.ok(h.steps.some((s) => s.includes("npm install -g @google/gemini-cli")));
+  assert.ok(h.steps.some((s) => s.includes("Login with Google")));
+});
+
+test("gemini cli installed but not signed in", () => {
+  const h = geminiCliHelp({ installed: true, problem: "signin" });
+  assert.equal(h.title, "Gemini CLI needs you to sign in");
+  assert.ok(h.steps.some((s) => s.includes("Login with Google")));
+});
+
+test("gemini cli ready: no help card", () => {
+  assert.equal(geminiCliHelp({ installed: true, problem: null }), null);
+});
