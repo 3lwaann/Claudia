@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join, extname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const textExt = new Set([".ts", ".html", ".css", ".json", ".rs", ".toml", ".js", ".webmanifest", ".svg"]);
 const skip = new Set(["node_modules", "target", "dist", "tests", ".git", ".superpowers", "docs", "gen"]);
 
