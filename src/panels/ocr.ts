@@ -14,6 +14,9 @@ async function toPng(blob: Blob): Promise<Uint8Array> {
   return new Uint8Array(await png.arrayBuffer());
 }
 
+/** The paste listener of the panel on screen. A new mount removes the old one. */
+let stopPaste: (() => void) | null = null;
+
 register("ocr", (root) => {
   root.innerHTML = `
     <p class="note">Press <b>Win+Shift+S</b> to snip any part of the screen, then press <b>Ctrl+V</b> here. You can also drop or pick an image. It is read on your PC. No tokens.</p>
@@ -79,7 +82,9 @@ register("ocr", (root) => {
     const f = firstImage(e.clipboardData?.items);
     if (f) void scan(f);
   };
+  stopPaste?.();
   document.addEventListener("paste", onPaste);
+  stopPaste = () => document.removeEventListener("paste", onPaste);
   root.addEventListener("dragover", (e) => e.preventDefault());
   root.addEventListener("drop", (e) => {
     e.preventDefault();
