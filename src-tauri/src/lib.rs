@@ -1,3 +1,5 @@
+mod ocr;
+
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -30,6 +32,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .invoke_handler(tauri::generate_handler![ocr::ocr_image])
         .setup(|app| {
             // Start with Windows, hidden in the tray.
             let _ = app.autolaunch().enable();

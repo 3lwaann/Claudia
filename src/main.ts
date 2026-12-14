@@ -1,22 +1,16 @@
 import "./style.css";
 import { PANELS, type PanelId } from "./core/panels.ts";
 import { inTauri } from "./core/bridge.ts";
+import { mountFor } from "./core/registry.ts";
+import "./panels/ocr.ts";
 
 const tabs = document.getElementById("tabs")!;
 const panel = document.getElementById("panel")!;
 
-type Mount = (root: HTMLElement) => void;
-const mounts: Partial<Record<PanelId, Mount>> = {};
-
-/** Panels register themselves here (see src/panels/*.ts). */
-export function register(id: PanelId, mount: Mount): void {
-  mounts[id] = mount;
-}
-
 function show(id: PanelId): void {
   for (const b of tabs.querySelectorAll("button")) b.classList.toggle("on", b.dataset.id === id);
   panel.replaceChildren();
-  const mount = mounts[id];
+  const mount = mountFor(id);
   if (mount) mount(panel);
   else panel.textContent = "Coming soon.";
 }
